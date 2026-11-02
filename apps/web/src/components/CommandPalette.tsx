@@ -11,6 +11,7 @@ import { APP_ICONS, appIcon, desktopPlatform, iconSrc, setAppIcon } from "../ico
 import { bindingParts, keybindings, useShortcuts, type ShortcutId } from "../keybindings.ts";
 import { prototypeHref } from "../prototype-theme.ts";
 import {
+  beginReviewDraft,
   createRequest,
   families,
   familyTitle,
@@ -18,10 +19,11 @@ import {
   projectEntries,
   projectHref,
   projectIdOf,
+  reviewHref,
+  reviews,
   systemHref,
   systems,
   workspace,
-  type ProjectSection,
 } from "../store.ts";
 import { THEMES, previewTheme, setThemePreference, themePreference } from "../theme.ts";
 import { copyText } from "../util.ts";
@@ -47,12 +49,6 @@ interface Item {
   /** Called while the item is highlighted (theme preview). */
   preview?: () => void;
 }
-
-const SECTION_LABELS: Record<Exclude<ProjectSection, "systems">, string> = {
-  prototypes: "Design",
-  feedback: "Feedback",
-  handoff: "Handoff",
-};
 
 const glyph = (name: IconName) => <Icon name={name} size={16} />;
 
@@ -129,17 +125,6 @@ export function CommandPalette() {
 
   const rootItems = (): Item[] => {
     const items: Item[] = [];
-    const entry = projectEntries.value.find((p) => p.id === project);
-    if (entry)
-      for (const [section, label] of Object.entries(SECTION_LABELS))
-        items.push({
-          id: `section-${section}`,
-          label: `Go to ${label}`,
-          group: "Navigate",
-          hint: entry.name,
-          icon: glyph("chevron-right"),
-          run: () => go(projectHref(entry.id, section as ProjectSection)),
-        });
     items.push({
       id: "settings",
       label: "Open Settings",
@@ -183,6 +168,16 @@ export function CommandPalette() {
         run: () => go(prototypeHref(latest.id)),
       });
     }
+    for (const review of reviews.value)
+      items.push({
+        id: `review-${review.project}/${review.id}`,
+        label: review.title,
+        group: "Reviews",
+        hint: projectEntries.value.find((p) => p.id === review.project)?.name,
+        keywords: "review feedback share",
+        icon: glyph("message"),
+        run: () => go(reviewHref(review)),
+      });
     if (project)
       items.push(
         {
@@ -193,6 +188,14 @@ export function CommandPalette() {
           icon: glyph("plus"),
           shortcut: "new-design",
           run: actions.newDesign,
+        },
+        {
+          id: "new-review",
+          label: "New review…",
+          group: "Create",
+          keywords: "create request feedback share",
+          icon: glyph("plus"),
+          run: () => go(beginReviewDraft(project, "Untitled review")),
         },
         {
           id: "new-system",

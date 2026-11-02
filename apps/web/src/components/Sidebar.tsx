@@ -124,11 +124,7 @@ export function Sidebar() {
   };
 
   return (
-    <nav
-      class={`sidebar ${expanded ? "expanded" : "collapsed"}`}
-      aria-label="Projects"
-      style={expanded ? `--sidebar-width:${sidebarWidth.value}px` : undefined}
-    >
+    <nav class={`sidebar ${expanded ? "expanded" : "collapsed"}`} aria-label="Projects">
       <ul class="project-list">
         {entries.map((p, index) => {
           const counts = [

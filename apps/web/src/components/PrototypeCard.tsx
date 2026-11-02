@@ -1,16 +1,63 @@
 import { useState } from "preact/hooks";
+import { useLocation } from "preact-iso";
 import { prototypeHref } from "../prototype-theme.ts";
-import { revisionOf, selection } from "../store.ts";
+import {
+  addToReview,
+  beginReviewDraft,
+  projectReviews,
+  reviewHref,
+  reviewsOfFamily,
+  revisionOf,
+  selection,
+} from "../store.ts";
 import type { PrototypeWithUrls } from "../types.ts";
 import { editedAgo, useElementSize } from "../util.ts";
 import { DeletePrototypeDialog, PrototypeDialog } from "./Dialogs.tsx";
 import { Frame } from "./Frame.tsx";
 import { Icon } from "./Icon.tsx";
-import { MenuButton } from "./Menu.tsx";
+import { MenuButton, type MenuItem } from "./Menu.tsx";
 import { openNewVariant } from "./NewVariant.tsx";
 
 const THUMB_WIDTH = 1280;
 const THUMB_HEIGHT = 800;
+
+/** How many existing reviews "Add to …" offers (most recently edited first). */
+const ADD_TO_REVIEW_LIMIT = 3;
+
+/** Feedback actions for a design: start a review with its versions, or add one to a review. */
+export function feedbackMenuItems(
+  family: PrototypeWithUrls[],
+  version: PrototypeWithUrls,
+  route: (href: string) => void,
+  from?: string,
+): MenuItem[] {
+  const project = version.project;
+  const open = projectReviews(project)
+    .filter((r) => !r.items.some((it) => it.prototype === version.localId))
+    .slice(0, ADD_TO_REVIEW_LIMIT);
+  return [
+    {
+      label: "Request feedback…",
+      detail: "Start a review with its versions",
+      divider: true,
+      onSelect: () =>
+        route(
+          beginReviewDraft(
+            project,
+            `${family[0]!.title} feedback`,
+            family.map((p) => p.localId),
+            from,
+          ),
+        ),
+    },
+    ...open.map((review) => ({
+      label: `Add to “${review.title}”`,
+      detail: review.rounds.length ? `Review · round ${review.rounds.at(-1)!.round}` : "Review",
+      onSelect: () =>
+        void addToReview(review, [version.id]).then(() => route(reviewHref(review, from))),
+    })),
+  ];
+}
 
 /** Most recent update across a family, used for sorting and the card timestamp. */
 export function familyUpdatedAt(family: PrototypeWithUrls[]): string {
@@ -26,6 +73,7 @@ export function PrototypeCard({
   groups: string[];
 }) {
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+  const { route } = useLocation();
   const latest = family[family.length - 1]!;
   // Versions share the family's name (the original's).
   const title = family[0]!.title;
@@ -33,6 +81,8 @@ export function PrototypeCard({
   const selected = selection.value.includes(latest.id);
   const updatedAt = familyUpdatedAt(family);
   const issues = family.flatMap((p) => p.issues ?? []);
+  const inReview = reviewsOfFamily(family)[0]?.review;
+  const round = inReview?.rounds.at(-1);
   const href = prototypeHref(latest.id);
   const toggle = () => {
     selection.value = selected
@@ -63,9 +113,11 @@ export function PrototypeCard({
           items={[
             { label: "New variant…", onSelect: () => openNewVariant(latest.id) },
             { label: "Edit details…", onSelect: () => setDialog("edit") },
+            ...feedbackMenuItems(family, latest, route),
             {
               label: isFamily ? "Delete latest version…" : "Delete…",
               danger: true,
+              divider: true,
               onSelect: () => setDialog("delete"),
             },
           ]}
@@ -75,6 +127,16 @@ export function PrototypeCard({
         <a href={href} class="card-title" title={title}>
           {title}
         </a>
+        {inReview && (
+          <a
+            class="chip card-review"
+            href={reviewHref(inReview)}
+            title={`In the “${inReview.title}” review${round ? `, round ${round.round}` : " (not published yet)"}`}
+          >
+            <Icon name="message" size={12} />
+            {round ? `R${round.round}` : "Draft"}
+          </a>
+        )}
         {issues.length ? (
           <span
             class="card-issues"
@@ -102,6 +164,13 @@ export function PrototypeCard({
   );
 }
 
+/** Asks the sandbox to hide the prototype's native scrollbars in this decorative render. */
+function thumbSrc(raw: string): string {
+  const url = new URL(raw);
+  url.searchParams.set("sprue-thumb", "1");
+  return url.toString();
+}
+
 /** A decorative, scaled-down render of a prototype; a link to it when `href` is given. */
 export function PrototypeThumb({
   proto,
@@ -118,7 +187,7 @@ export function PrototypeThumb({
   const scale = size.width ? size.width / THUMB_WIDTH : 0;
   const frame = scale > 0 && (
     <Frame
-      src={proto.urls.raw}
+      src={thumbSrc(proto.urls.raw)}
       title={`${proto.title} preview`}
       width={THUMB_WIDTH}
       height={THUMB_HEIGHT}

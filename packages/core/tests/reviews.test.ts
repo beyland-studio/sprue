@@ -79,7 +79,7 @@ describe("reviews", () => {
       ],
       rounds: [],
     });
-    expect(review.urls.app).toBe("http://127.0.0.1:7420/projects/shop/feedback/checkout-options");
+    expect(review.urls.app).toBe("http://127.0.0.1:7420/projects/shop/reviews/checkout-options");
     const file = path.join(core.projects.scope("shop").dir, "reviews/checkout-options/review.json");
     expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ title: "Checkout options" });
     await expect(
@@ -190,22 +190,33 @@ describe("reviews", () => {
     execFileSync("git", ["init", "--bare", "-q", "-b", "main", remote]);
     await core.run("project.git.link", { remote });
 
-    const first = await core.run<{ round: { round: number; path: string }; review: Review }>(
-      "review.publish",
-      { id: "checkout-options-2" },
-    );
+    const draftedAt = core.prototypes.get("checkout").updatedAt;
+    const first = await core.run<{
+      round: { round: number; path: string; prototypes: { id: string; updatedAt: string }[] };
+      review: Review;
+      promoted: string[];
+    }>("review.publish", { id: "checkout-options-2" });
     expect(first.round.round).toBe(1);
     expect(first.round.path).toMatch(/^inbox-one-2-[0-9a-f]{8}\/round-1$/);
+    // Publishing moves drafts to review without counting as an edit since the round.
+    expect(first.promoted).toEqual(["checkout"]);
+    expect(core.prototypes.get("checkout")).toMatchObject({
+      status: "review",
+      updatedAt: draftedAt,
+    });
+    expect(first.round.prototypes).toEqual([{ id: "checkout", updatedAt: draftedAt }]);
     const slug = first.review.slug!;
     await core.run("prototype.writeFile", {
       id: "checkout",
       path: "index.html",
       content: "<h1>two</h1>",
     });
-    const second = await core.run<{ round: { round: number; path: string } }>("review.publish", {
-      id: "checkout-options-2",
-    });
+    const second = await core.run<{ round: { round: number; path: string }; promoted: string[] }>(
+      "review.publish",
+      { id: "checkout-options-2" },
+    );
     expect(second.round.path).toBe(`${slug}/round-2`);
+    expect(second.promoted).toEqual([]);
 
     const show = (file: string) =>
       execFileSync("git", [`--git-dir=${remote}`, "show", `gh-pages:${file}`], {

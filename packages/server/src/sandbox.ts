@@ -140,13 +140,18 @@ export function createSandboxApp(options: SandboxOptions): Hono {
     const scope = scopeOf(project);
     if (!scope) return c.text("Not found", 404, SANDBOX_HEADERS);
     const proto = scope.prototypes.has(id) ? scope.prototypes.get(id) : undefined;
+    const thumb = c.req.query(THUMB_PARAM) !== undefined;
+    const serve = async (file: string) => {
+      const response = await fileResponse(file, SANDBOX_HEADERS);
+      if (!response) return c.text("Not found", 404, SANDBOX_HEADERS);
+      return thumb ? withHiddenScrollbars(response) : response;
+    };
     if (proto?.framework) {
       // Built by the design system's Vite on demand (cached until its files change).
       try {
         const dir = await core.buildPrototype(refKey(project, id));
         const relative = rest === "" ? proto.entry : rest;
-        const response = await fileResponse(safeJoin(dir, relative), SANDBOX_HEADERS);
-        return response ?? c.text("Not found", 404, SANDBOX_HEADERS);
+        return await serve(safeJoin(dir, relative));
       } catch (error) {
         if (rest !== "" && !/\.html?$/i.test(rest))
           return c.text("Build failed", 500, SANDBOX_HEADERS);
@@ -158,8 +163,7 @@ export function createSandboxApp(options: SandboxOptions): Hono {
       const entry = proto ? proto.entry : "index.html";
       const relative = rest === "" ? entry : rest;
       if (relative === PROTOTYPE_META_FILE) return c.text("Not found", 404, SANDBOX_HEADERS);
-      const response = await fileResponse(safeJoin(dir, relative), SANDBOX_HEADERS);
-      return response ?? c.text("Not found", 404, SANDBOX_HEADERS);
+      return await serve(safeJoin(dir, relative));
     } catch (error) {
       if (isCoreError(error)) return c.text(error.message, 400, SANDBOX_HEADERS);
       throw error;
@@ -189,6 +193,25 @@ export function createSandboxApp(options: SandboxOptions): Hono {
   app.get("*", (c) => c.text("Sprue prototype sandbox", 404, SANDBOX_HEADERS));
 
   return app;
+}
+
+/** Query flag the app adds to decorative thumbnails (PrototypeThumb); they render without native scrollbars. */
+const THUMB_PARAM = "sprue-thumb";
+
+const HIDE_SCROLLBARS =
+  "<style>*{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}</style>";
+
+async function withHiddenScrollbars(response: Response): Promise<Response> {
+  if (!response.headers.get("content-type")?.startsWith("text/html")) return response;
+  const html = await response.text();
+  // Never ahead of the doctype: that would put the page in quirks mode.
+  const head = /<\/head>/i.exec(html);
+  const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
+  const at = head ? head.index : doctype ? doctype[0].length : 0;
+  const body = new TextEncoder().encode(html.slice(0, at) + HIDE_SCROLLBARS + html.slice(at));
+  const headers = new Headers(response.headers);
+  headers.set("content-length", String(body.byteLength));
+  return new Response(body, { status: response.status, headers });
 }
 
 function buildErrorPage(title: string, message: string): string {

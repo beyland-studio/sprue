@@ -186,6 +186,15 @@ describe("prototypes", () => {
     });
   });
 
+  test("a status-only update isn't an edit", async () => {
+    const created = await core.prototypes.create("test", { title: "Moves" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const reviewed = await core.prototypes.update("moves", { status: "approved" });
+    expect(reviewed).toMatchObject({ status: "approved", updatedAt: created.updatedAt });
+    const edited = await core.prototypes.update("moves", { status: "draft", tags: ["x"] });
+    expect(edited.updatedAt > created.updatedAt).toBe(true);
+  });
+
   test("variants copy files and form a family", async () => {
     await core.prototypes.create("test", { title: "Base", html: "<p>base</p>", group: "g" });
     const v2 = await core.prototypes.createVariant("base");

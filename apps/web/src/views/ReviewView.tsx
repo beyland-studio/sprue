@@ -13,16 +13,30 @@ import {
   loaded,
   NEW_REVIEW_ID,
   newReviewDraft,
+  projectEntries,
   projectHref,
   prototypes,
+  refOf,
   refresh,
   reviewHref,
   reviewItemPrototype,
+  reviewOptionLabel as optionLabel,
   reviews,
+  byId,
   versionLabelOf,
 } from "../store.ts";
 import type { GitStatus, Review, ReviewItem } from "../types.ts";
 import { DEVICES, copyText, editedAgo, relativeTime } from "../util.ts";
+
+/** Where the back link goes: the design or project page the review was opened from. */
+function backLink(project: string, from: string | undefined): { href: string; label: string } {
+  const projectName = projectEntries.value.find((p) => p.id === project)?.name ?? "Designs";
+  if (!from?.startsWith(`${projectHref(project)}/`) && from !== projectHref(project))
+    return { href: projectHref(project), label: projectName };
+  const design = /\/p\/([^/?#]+)/.exec(from);
+  const proto = design ? byId.value.get(refOf(project, decodeURIComponent(design[1]!))) : undefined;
+  return { href: from, label: proto ? familyTitle(proto) : projectName };
+}
 
 type Draft = Pick<Review, "title" | "intro" | "questions" | "presentation" | "device" | "items">;
 
@@ -41,20 +55,19 @@ const PRESENTATIONS: [Review["presentation"], string][] = [
   ["compare", "Side by side"],
 ];
 
-const optionLabel = (index: number) =>
-  `Option ${index < 26 ? String.fromCharCode(65 + index) : index + 1}`;
-
 interface PublishOutcome {
   round: { round: number; url?: string; path: string };
   latestUrl?: string;
   warnings: string[];
+  promoted: string[];
 }
 
 export function ReviewView() {
-  const { params } = useRoute();
+  const { params, query } = useRoute();
   const { route } = useLocation();
   const project = params.project ?? "";
   const id = params.id ?? "";
+  const back = backLink(project, query.from);
   const isNew = id === NEW_REVIEW_ID;
   const seed = newReviewDraft.value;
   const savedReview = reviews.value.find((r) => r.project === project && r.id === id);
@@ -97,7 +110,7 @@ export function ReviewView() {
   if (!review)
     return (
       <p class="page-message">
-        No review <code>{id}</code>. <a href={projectHref(project, "feedback")}>Back to feedback</a>
+        No review <code>{id}</code>. <a href={back.href}>Back to {back.label}</a>
       </p>
     );
   const current = draft ?? draftOf(review);
@@ -139,7 +152,7 @@ export function ReviewView() {
       newReviewDraft.value = null;
       await refresh();
       setDraft(null);
-      route(reviewHref(created), true);
+      route(reviewHref(created, query.from), true);
       return `${created.project}/${created.id}`;
     }
     await call("review.update", { id: ref, ...input, intro: intro ?? null });
@@ -191,9 +204,9 @@ export function ReviewView() {
     <div class="page review-page">
       <div class="page-head">
         <nav class="crumbs" aria-label="Breadcrumb">
-          <a class="crumb-back" href={projectHref(project, "feedback")}>
+          <a class="crumb-back" href={back.href}>
             <Icon name="chevron-left" size={14} />
-            Feedback
+            {back.label}
           </a>
         </nav>
         <div class="page-title-row">
@@ -525,7 +538,7 @@ export function ReviewView() {
             await call("review.delete", { id: ref });
             await refresh();
             setDialog(null);
-            route(projectHref(project, "feedback"));
+            route(back.href);
           }}
         >
           <p>
@@ -586,6 +599,14 @@ export function ReviewView() {
               <p>
                 Published to <code>{published.round.path}</code> on the <code>gh-pages</code>{" "}
                 branch. The project's remote isn't on GitHub, so serve that branch with your host.
+              </p>
+            )}
+            {published.promoted.length > 0 && (
+              <p class="muted">
+                {published.promoted.length === 1
+                  ? "1 design moved"
+                  : `${published.promoted.length} designs moved`}{" "}
+                from Draft to In review.
               </p>
             )}
             {published.warnings.map((w) => (

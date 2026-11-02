@@ -32,6 +32,8 @@
    * Re-declared on [data-theme] elements because light-dark() resolves where a variable is declared.
    */
   color-scheme: light dark;
+  /* No track: native scrollbars (e.g. classic ones on Linux) sit on the app's surface. */
+  scrollbar-color: color-mix(in srgb, var(--fg) 28%, transparent) transparent;
 }
 
 .folder-version {
@@ -656,38 +658,110 @@ h3 {
 /* Layout */
 
 .app {
+  /* Top inset of the sidebar's project list. */
+  --sidebar-list-top: 8px;
+  /* The sidebar's width (0 when a page has none), so the header can line up with it. */
+  --sidebar-w: 0px;
+  /* Space between the content and the bars around it: the header above, the sidebar beside. */
+  --content-gap: 16px;
+  /* The bar above the sidebar and the page: the header, or the desktop app's titlebar. */
+  --titlebar-h: var(--header-h);
+  position: relative;
   display: flex;
   height: 100vh;
-  background: var(--surface);
+  background: var(--bg);
+}
+
+.app:has(> .sidebar.collapsed) {
+  --sidebar-list-top: 10px;
+  --sidebar-w: 48px;
+}
+
+.app:has(> .sidebar.expanded) {
+  --sidebar-w: var(--sidebar-width, 248px);
+}
+
+@media (max-width: 700px) {
+  .app:has(> .sidebar.expanded) {
+    --sidebar-w: 48px;
+  }
+}
+
+@media (max-width: 600px) {
+  .app {
+    --content-gap: 12px;
+  }
 }
 
 .desktop-shell {
-  position: relative;
-  padding-top: 38px;
+  --titlebar-h: 38px;
 }
 
-.app-header.desktop-titlebar {
+.app.has-header {
+  padding-top: var(--titlebar-h);
+}
+
+/*
+ * One bar across the window. The sidebar toggle sits over the project icons: they're centered
+ * 24px from the left edge whether the sidebar is collapsed or expanded, and the toggle is 26px.
+ */
+.app-header {
   position: absolute;
   inset: 0 0 auto;
   z-index: 20;
-  height: 38px;
-  padding: 0 12px;
-  border-bottom: 0;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  height: var(--titlebar-h);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 0 12px 0 11px;
+  background: var(--bg);
+}
+
+.app-header-start {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.app-header.desktop-titlebar {
   user-select: none;
   -webkit-app-region: drag;
 }
 
+/*
+ * The project page's filters start where its content does: past the sidebar by the content gap.
+ * (On macOS the window buttons push the toggle right, so the filters simply follow it.)
+ */
+.app:has(> .sidebar) > .app-header:not(.darwin) .app-header-start > .icon-button {
+  margin-right: calc(var(--sidebar-w) + var(--content-gap) - 11px - 26px - 16px);
+  transition: margin-right 180ms var(--ease);
+}
+
+.sidebar-resizing .app-header-start > .icon-button {
+  transition: none;
+}
+
+/* Clear the window controls overlay; the fallback fits Windows' three caption buttons. */
 .desktop-titlebar.win32 .app-header-end,
 .desktop-titlebar.linux .app-header-end {
-  padding-right: 138px;
+  padding-right: calc(
+    100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px))
+  );
+}
+
+.desktop-titlebar.win32 .app-header-start,
+.desktop-titlebar.linux .app-header-start {
+  padding-left: env(titlebar-area-x, 0px);
 }
 
 .desktop-titlebar.darwin .app-header-start {
   padding-left: 72px;
 }
 
-.desktop-titlebar :is(a, button, input) {
+.desktop-titlebar :is(a, button, input, select) {
   -webkit-app-region: no-drag;
 }
 
@@ -696,11 +770,7 @@ h3 {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  margin: 0 8px 8px 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
 }
 
 .app-main {
@@ -709,53 +779,31 @@ h3 {
   overflow: auto;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
 }
 
-/* Section tabs centered in the bar; actions pinned right. */
-.app-header {
-  height: var(--header-h);
-  flex: none;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 24px;
-  min-width: 0;
-  padding: 0 16px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
+/*
+ * Overlay header (settings): the page scrolls from the top of the window, under a transparent
+ * bar, starting a bar's height down so it sits where it would below an opaque one.
+ */
+.overlay-header > .app-header {
+  background: transparent;
 }
 
-.app-nav {
-  grid-column: 2;
-  display: flex;
-  gap: 2px;
+/* Wheel and clicks reach the page through the empty parts of the bar (not the desktop titlebar, which drags the window). */
+.overlay-header:not(.desktop-shell) > .app-header {
+  pointer-events: none;
 }
 
-.app-header-start {
-  grid-column: 1;
-  justify-self: start;
-  -webkit-app-region: no-drag;
+.overlay-header:not(.desktop-shell) > .app-header :is(a, button, input, select) {
+  pointer-events: auto;
 }
 
-.app-nav a {
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
-  color: var(--muted);
-  font-weight: 500;
-  transition:
-    color 120ms var(--ease),
-    background 120ms var(--ease);
+.overlay-header .app-column {
+  margin-top: calc(-1 * var(--titlebar-h));
 }
 
-.app-nav a:hover {
-  color: var(--fg);
-  text-decoration: none;
-}
-
-.app-nav a.active {
-  color: var(--fg);
-  background: var(--surface-2);
+.overlay-header .app-main {
+  padding-top: var(--titlebar-h);
 }
 
 /* Project sidebar */
@@ -767,16 +815,11 @@ h3 {
   flex-direction: column;
   width: 64px;
   overflow: hidden;
-  background: var(--surface);
   transition: width 180ms var(--ease);
 }
 
-.sidebar.expanded {
-  width: var(--sidebar-width, 248px);
-}
-
-.sidebar.collapsed {
-  width: 48px;
+.sidebar:is(.expanded, .collapsed) {
+  width: var(--sidebar-w);
 }
 
 .sidebar-resizing,
@@ -811,7 +854,7 @@ h3 {
   flex-direction: column;
   gap: 2px;
   margin: 0;
-  padding: 8px;
+  padding: var(--sidebar-list-top) 8px 8px;
   overflow-x: hidden;
   overflow-y: auto;
   list-style: none;
@@ -820,7 +863,7 @@ h3 {
 .sidebar.collapsed .project-list {
   align-items: center;
   gap: 8px;
-  padding: 10px 0;
+  padding: var(--sidebar-list-top) 0;
 }
 
 /* Nested radii stay concentric: a container's radius = the icon's radius + the gap between them. */
@@ -1071,10 +1114,6 @@ h3 {
 }
 
 @media (max-width: 700px) {
-  .sidebar.expanded {
-    width: 48px;
-  }
-
   .sidebar-resizer {
     display: none;
   }
@@ -1085,11 +1124,40 @@ h3 {
 }
 
 .app-header-end {
-  grid-column: 3;
-  justify-self: end;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Gives up width first when the bar gets narrow. */
+.app-header .search {
+  flex: 0 1 260px;
+  min-width: 120px;
+}
+
+/* The project page's status filter, in the header. */
+.design-filters {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.design-filter-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* Narrow windows keep the status filter, search and actions; the count steps aside. */
+@media (max-width: 1080px) {
+  .design-filter-count .result-count {
+    display: none;
+  }
 }
 
 .connection-toast {
@@ -1344,6 +1412,11 @@ select.input {
   opacity: 0.7;
 }
 
+/* Status labels are already cased ("In review"). */
+:is(.badge, .status-select):is(.status-draft, .status-review, .status-approved, .status-archived) {
+  text-transform: none;
+}
+
 .chip {
   background: var(--accent-soft);
   color: var(--accent);
@@ -1398,11 +1471,10 @@ select.input {
 
 /* Gallery */
 
+/* Left-aligned so its edge stays under the header's filters at any window width. */
 .gallery {
   width: 100%;
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 24px 24px 96px;
+  padding: var(--content-gap) var(--content-gap) 96px;
 }
 
 .toolbar {
@@ -1417,7 +1489,7 @@ select.input {
   flex: 1;
 }
 
-.toolbar .result-count {
+:is(.toolbar, .design-filters) .result-count {
   font-size: 12.5px;
   color: var(--muted);
 }
@@ -1652,6 +1724,15 @@ select.input {
   flex: none;
   align-self: center;
   color: var(--warn);
+}
+
+.chip.card-review {
+  flex: none;
+  align-self: center;
+  height: 18px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .card-meta {
@@ -2354,8 +2435,6 @@ textarea.field-input {
   gap: 8px;
   min-height: var(--header-h);
   padding: 8px 12px 8px 8px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
 }
 
 .viewer-title {
@@ -2468,7 +2547,6 @@ textarea.field-input {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  background: var(--stage);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2508,8 +2586,6 @@ textarea.field-input {
   width: 300px;
   overflow: auto;
   padding: 16px;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
   font-size: 13px;
   animation: panel-in 160ms var(--ease);
 }
@@ -2526,6 +2602,159 @@ textarea.field-input {
   font-weight: 600;
   color: var(--muted);
   margin: 20px 0 8px;
+}
+
+.panel > .panel-section:first-child h3 {
+  margin-top: 0;
+}
+
+.panel-note {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.panel-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.link-button.quiet {
+  color: var(--muted);
+}
+
+.link-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Status: draft → in review → approved; steps already reached keep a filled dot. */
+.status-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.status-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms var(--ease),
+    background 120ms var(--ease);
+}
+
+.status-step:hover {
+  color: var(--fg);
+}
+
+.status-step-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.status-step.reached .status-step-dot {
+  background: currentColor;
+  box-shadow: none;
+}
+
+.status-step[aria-checked="true"] {
+  color: var(--fg);
+  background: var(--surface);
+  box-shadow:
+    var(--shadow),
+    0 0 0 0.5px var(--border);
+}
+
+.status-step.status-review[aria-checked="true"] {
+  color: var(--accent);
+}
+
+.status-step.status-approved[aria-checked="true"] {
+  color: var(--ok);
+}
+
+/* Reviews that show this design */
+.panel-reviews {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.panel-review {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.panel-review-link {
+  display: grid;
+  gap: 1px;
+  color: var(--fg);
+}
+
+.panel-review-link:hover {
+  text-decoration: none;
+}
+
+.panel-review-link:hover strong {
+  color: var(--accent);
+}
+
+.panel-review-link .muted {
+  font-size: 12px;
+}
+
+.panel-review-options {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.panel-review-options li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-review-options li.current {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.panel-review .chip {
+  height: 18px;
+  font-size: 11px;
 }
 
 .panel-description {
@@ -2609,7 +2838,6 @@ textarea.field-input {
   display: grid;
   align-content: start;
   padding: 16px;
-  background: var(--stage);
   overflow: auto;
 }
 
@@ -2647,15 +2875,6 @@ textarea.field-input {
 @media (max-width: 600px) {
   .app-header {
     gap: 12px;
-    padding: 0 12px;
-  }
-
-  .app-nav {
-    display: none;
-  }
-
-  .gallery {
-    padding: 12px 12px 96px;
   }
 
   .viewer-title {
@@ -2812,12 +3031,17 @@ textarea.field-input {
   font-variant-numeric: tabular-nums;
 }
 
-/* Design systems: pinned rows above the designs grid (most projects have one). */
+/* Design systems and reviews: pinned rows below the designs grid. */
+.pinned-rows {
+  display: grid;
+  gap: 8px;
+  margin-top: 32px;
+}
+
 .system-rows {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 400px));
   gap: 8px;
-  margin-bottom: 20px;
   scroll-margin-top: 16px;
 }
 
@@ -2897,11 +3121,20 @@ textarea.field-input {
 
 .system-row-stats {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.review-row-copy {
+  flex: none;
+  margin-right: 6px;
+  color: var(--muted);
 }
 
 .system-row-arrow {
@@ -2949,7 +3182,7 @@ textarea.field-input {
 }
 
 @media (max-width: 640px) {
-  .system-row-stats {
+  .system-row-stats:not(:has(.review-changed)) {
     display: none;
   }
 }
@@ -4993,41 +5226,6 @@ pre.shiki-code span {
   color: var(--muted);
 }
 
-/* ---- Planned sections (scaffolds) ---- */
-
-.planned {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  max-width: 640px;
-  margin-top: 8px;
-  padding: 20px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius);
-}
-
-.planned-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.planned h2 {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.planned p {
-  margin: 4px 0 0;
-  line-height: 1.55;
-  color: var(--muted);
-}
-
 /* Git sync (header) */
 
 .git-control {
@@ -5110,26 +5308,7 @@ pre.shiki-code span {
   font-size: 13px;
 }
 
-/* Feedback: reviews */
-
-.review-card {
-  --card-action-inset: 8px;
-}
-
-.review-card-link {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  color: inherit;
-}
-
-.review-card-link:hover {
-  text-decoration: none;
-}
-
-.review-card-link:hover .card-title {
-  color: var(--accent);
-}
+/* Reviews */
 
 .review-item-thumb .frame,
 .review-picker-thumb .frame {
@@ -5141,17 +5320,6 @@ pre.shiki-code span {
   color: var(--accent);
   background: var(--accent-soft);
   border-color: transparent;
-}
-
-.review-steps {
-  display: grid;
-  gap: 12px;
-  padding-left: 20px;
-  color: var(--muted);
-}
-
-.review-steps strong {
-  color: var(--fg);
 }
 
 .review-title-input {

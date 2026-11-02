@@ -70,7 +70,7 @@ function describeReview(core: Core, review: Review) {
   return {
     ...review,
     urls: {
-      app: `${core.urls.app}/projects/${encodeURIComponent(review.project)}/feedback/${encodeURIComponent(review.id)}`,
+      app: `${core.urls.app}/projects/${encodeURIComponent(review.project)}/reviews/${encodeURIComponent(review.id)}`,
       ...(latest ? { latest } : {}),
     },
   };
@@ -249,7 +249,7 @@ export const reviewPublish = defineCommand({
   name: "review.publish",
   title: "Publish review",
   description:
-    "Publish a new round of a review to GitHub Pages: a frozen copy goes to the gh-pages branch of the project's repo under a hard-to-guess path, and Pages is turned on if needed. Returns the round's URL and a stable link to the latest round (GitHub takes a minute to deploy). The project must be shared first (project.git.link); published reviews are public to anyone with the link.",
+    "Publish a new round of a review to GitHub Pages: a frozen copy goes to the gh-pages branch of the project's repo under a hard-to-guess path, and Pages is turned on if needed. Returns the round's URL and a stable link to the latest round (GitHub takes a minute to deploy). The project must be shared first (project.git.link); published reviews are public to anyone with the link. Options still in `draft` move to `review`.",
   kind: "mutation",
   positional: ["id"],
   input: z.object({ id: ReviewRef }),
@@ -258,12 +258,21 @@ export const reviewPublish = defineCommand({
     if (!review.items.length)
       throw new CoreError("INVALID_INPUT", "Add prototypes to the review before publishing it");
     const result = await publishReview(core, refKey(review.project, review.id));
-    return { ...result, review: describeReview(core, result.review) };
+    // Sharing a draft for feedback puts it in review; designs further along keep their status.
+    const store = core.projects.scope(review.project).prototypes;
+    const promoted: string[] = [];
+    for (const { prototype } of review.items)
+      if (store.has(prototype) && store.get(prototype).status === "draft") {
+        await store.setStatus(prototype, "review");
+        promoted.push(prototype);
+      }
+    return { ...result, promoted, review: describeReview(core, result.review) };
   },
   format: (out) =>
     [
       `Published round ${out.round.round}${out.round.url ? `: ${out.round.url}` : ` to ${out.round.path} on the gh-pages branch`}`,
       out.latestUrl ? `Latest round: ${out.latestUrl}` : "",
+      out.promoted.length ? `Moved to review: ${out.promoted.join(", ")}` : "",
       ...out.warnings.map((w) => `⚠ ${w}`),
     ]
       .filter(Boolean)

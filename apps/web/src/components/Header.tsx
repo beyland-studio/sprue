@@ -1,26 +1,17 @@
 import { useEffect, useState } from "preact/hooks";
 import { useLocation } from "preact-iso";
-import { connected, projectEntries, projectHref, type ProjectSection } from "../store.ts";
+import { connected, designSearch, projectEntries } from "../store.ts";
 import { Icon } from "./Icon.tsx";
 import { shortcutLabel } from "../keybindings.ts";
 import { ProjectGitControl } from "./GitControl.tsx";
+import { DesignFilters } from "./DesignFilters.tsx";
+import { NewDesignButton } from "./NewDesignButton.tsx";
+import { SearchInput } from "./SearchInput.tsx";
 import { setSidebarExpanded, sidebarExpanded, useActiveProject } from "./Sidebar.tsx";
 
 /** Routes that render their own full-width toolbar instead of the app header. */
 export function isImmersive(path: string): boolean {
   return /^\/projects\/[^/]+\/p\//.test(path) || path === "/compare";
-}
-
-const SECTIONS: { id: ProjectSection; label: string }[] = [
-  { id: "prototypes", label: "Design" },
-  { id: "feedback", label: "Feedback" },
-  { id: "handoff", label: "Handoff" },
-];
-
-/** The project section a path belongs to (a design system's pages count as "systems"). */
-function sectionOf(path: string): ProjectSection {
-  const match = /^\/projects\/[^/]+\/([^/]+)/.exec(path);
-  return SECTIONS.find((s) => s.id === match?.[1])?.id ?? "prototypes";
 }
 
 export function Header({
@@ -33,11 +24,11 @@ export function Header({
   const { path } = useLocation();
   const active = useActiveProject();
   if (!desktop && isImmersive(path)) return null;
-  // App-level pages (settings) aren't part of a project, so they get no section tabs.
+  // App-level pages (settings) aren't part of a project.
   const project = path.startsWith("/settings")
     ? undefined
     : projectEntries.value.find((p) => p.id === active);
-  const current = sectionOf(path);
+  const onDesigns = Boolean(project) && /^\/projects\/[^/]+\/?$/.test(path);
   return (
     <header class={`app-header ${desktop ? `desktop-titlebar ${platform ?? ""}` : ""}`}>
       <div class="app-header-start">
@@ -51,23 +42,18 @@ export function Header({
         >
           <Icon name={sidebarExpanded.value ? "sidebar-filled" : "sidebar"} size={18} />
         </button>
+        {onDesigns && <DesignFilters projectId={project!.id} />}
       </div>
-      {project && (
-        <nav class="app-nav" aria-label="Sections">
-          {SECTIONS.map((section) => (
-            <a
-              key={section.id}
-              href={projectHref(project.id, section.id)}
-              class={current === section.id ? "active" : ""}
-              aria-current={current === section.id ? "page" : undefined}
-            >
-              {section.label}
-            </a>
-          ))}
-        </nav>
-      )}
       <div class="app-header-end">
+        {onDesigns && (
+          <SearchInput
+            value={designSearch.value}
+            onInput={(value) => (designSearch.value = value)}
+            placeholder="Search designs"
+          />
+        )}
         {project && <ProjectGitControl key={project.id} project={project.id} />}
+        {project && !isImmersive(path) && <NewDesignButton project={project.id} />}
       </div>
     </header>
   );

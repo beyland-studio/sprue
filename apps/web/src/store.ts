@@ -5,7 +5,13 @@ import {
   versionLabel,
 } from "@beyland/sprue-core/family";
 import { call, subscribe } from "./api.ts";
-import type { ProjectSummary, PrototypeWithUrls, Review, WorkspaceInfo } from "./types.ts";
+import type {
+  ProjectSummary,
+  PrototypeStatus,
+  PrototypeWithUrls,
+  Review,
+  WorkspaceInfo,
+} from "./types.ts";
 
 /** `project/id`: how the app identifies prototypes and design systems across projects. */
 export function refOf(project: string, id: string): string {
@@ -56,6 +62,10 @@ export const connected = signal(false);
 export const revisions = signal<Record<string, number>>({});
 /** Prototype ids selected in the gallery for comparison. */
 export const selection = signal<string[]>([]);
+/** The project page's design search (its field lives in the app header). */
+export const designSearch = signal("");
+/** The project page's status filter (also in the header). */
+export const designStatus = signal<PrototypeStatus | "">("");
 
 /** Asks the view that owns a creation dialog to open it (e.g. from the command palette). */
 export const createRequest = signal<
@@ -276,8 +286,8 @@ export function homeProjectId(): string | undefined {
   return entries.find((p) => p.id === last)?.id ?? entries[0]?.id;
 }
 
-/** The per-project sections, in header-tab order. */
-export type ProjectSection = "prototypes" | "systems" | "feedback" | "handoff";
+/** Per-project pages that hang off the project page. */
+export type ProjectSection = "prototypes" | "systems";
 
 export function projectHref(id: string, section: ProjectSection = "prototypes"): string {
   const base = `/projects/${encodeURIComponent(id)}`;
@@ -296,17 +306,65 @@ export function systemsListHref(systemRef: string): string {
 
 // ---- Reviews -----------------------------------------------------------------
 
-export function reviewHref(review: { project: string; id: string }): string {
-  return `${projectHref(review.project, "feedback")}/${encodeURIComponent(review.id)}`;
+/**
+ * A review's editor. `from` is the app path to go back to (the project page by default), e.g. the
+ * design it was opened from.
+ */
+export function reviewHref(review: { project: string; id: string }, from?: string): string {
+  const href = `${projectHref(review.project)}/reviews/${encodeURIComponent(review.id)}`;
+  return from ? `${href}?from=${encodeURIComponent(from)}` : href;
+}
+
+/** "Option A", "Option B", … what reviewers see when an option has no label of its own. */
+export function reviewOptionLabel(index: number): string {
+  return `Option ${index < 26 ? String.fromCharCode(65 + index) : index + 1}`;
 }
 
 export function beginReviewDraft(
   project: string,
   title: string,
   prototypes: string[] = [],
+  from?: string,
 ): string {
   newReviewDraft.value = { project, title, prototypes };
-  return reviewHref({ project, id: NEW_REVIEW_ID });
+  return reviewHref({ project, id: NEW_REVIEW_ID }, from);
+}
+
+/** Reviews in a project, most recently edited first. */
+export function projectReviews(project: string): Review[] {
+  return reviews.value
+    .filter((r) => r.project === project)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/** Reviews that show any version of `family`, with the options that do. */
+export function reviewsOfFamily(
+  family: PrototypeWithUrls[],
+): { review: Review; items: Review["items"] }[] {
+  const project = family[0]?.project;
+  const ids = new Set(family.map((p) => p.localId));
+  return projectReviews(project ?? "").flatMap((review) => {
+    const items = review.items.filter((item) => ids.has(item.prototype));
+    return items.length ? [{ review, items }] : [];
+  });
+}
+
+/** Append prototypes (`project/id` refs) to a saved review as new options. */
+export async function addToReview(review: Review, refs: string[]): Promise<void> {
+  const existing = new Set(review.items.map((it) => it.prototype));
+  const added = refs.map((ref) => splitRef(ref).id).filter((id) => !existing.has(id));
+  if (!added.length) return;
+  await call("review.update", {
+    id: refOf(review.project, review.id),
+    items: [
+      ...review.items,
+      ...added.map((prototype, i) => ({
+        prototype,
+        label: reviewOptionLabel(review.items.length + i),
+      })),
+    ],
+  });
+  await refresh();
 }
 
 /** The prototype an option of a review shows, if it still exists. */

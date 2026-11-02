@@ -207,9 +207,14 @@ export class PrototypeStore {
 
   /**
    * Update metadata. Versions of a family share one name: renaming any version renames all of
-   * them, and joining a family (`variantOf`) takes on its name.
+   * them, and joining a family (`variantOf`) takes on its name. A status-only change keeps
+   * `updatedAt` (see {@link setStatus}).
    */
   async update(id: string, patch: UpdatePrototypeInput): Promise<Prototype> {
+    const changes = Object.keys(patch).filter(
+      (key) => patch[key as keyof UpdatePrototypeInput] !== undefined,
+    );
+    if (changes.length === 1 && patch.status) return this.setStatus(id, patch.status);
     const current = this.get(id);
     let title = patch.title;
     if (patch.variantOf) {
@@ -247,6 +252,20 @@ export class PrototypeStore {
       }
     }
     return updated;
+  }
+
+  /**
+   * Change only the status. Moving through review isn't an edit of the design, so `updatedAt`
+   * stays (published review rounds compare it to tell which options changed).
+   */
+  async setStatus(id: string, status: PrototypeStatus): Promise<Prototype> {
+    const current = this.get(id);
+    if (current.status === status) return current;
+    await writeJson(path.join(this.dirOf(id), PROTOTYPE_META_FILE), {
+      ...toFile(current),
+      status,
+    });
+    return (await this.reloadOne(id))!;
   }
 
   async writeFile(

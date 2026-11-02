@@ -249,6 +249,28 @@ describe("sandbox", () => {
       ).status,
     ).toBe(403);
   });
+
+  test("hides native scrollbars only in thumbnail renders", async () => {
+    await core.prototypes.create("server-test", {
+      title: "Thumb",
+      html: "<!doctype html><html><head><title>t</title></head><body>x</body></html>",
+      files: [{ path: "bare.html", content: "<!DOCTYPE html><p>bare</p>" }],
+    });
+    const sandbox = createSandboxApp({ core });
+    const get = (rest: string) =>
+      sandbox.request(`/projects/server-test/prototypes/thumb/${rest}`, { headers: HOST });
+
+    expect(await (await get("")).text()).not.toContain("scrollbar-width");
+    const thumb = await get("?sprue-thumb=1");
+    const html = await thumb.text();
+    expect(html).toMatch(/scrollbar-width:none!important.*<\/style><\/head>/);
+    expect(Number(thumb.headers.get("content-length"))).toBe(new TextEncoder().encode(html).length);
+    expect(thumb.headers.get("cache-control")).toBe("no-store");
+    // Without a <head>, it goes after the doctype so the page stays in standards mode.
+    expect(await (await get("bare.html?sprue-thumb=1")).text()).toMatch(
+      /^<!DOCTYPE html><style>.*<\/style><p>bare<\/p>$/,
+    );
+  });
 });
 
 describe("running server", () => {

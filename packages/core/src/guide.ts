@@ -64,6 +64,7 @@ project has it. Results include both \`id\` and \`project\`.
     variant changes in its \`description\`.
 - Never overwrite someone else's prototype to try an alternative. Create a variant.
 - Set \`status\` as work progresses: \`draft\` → \`review\` → \`approved\` (or \`archived\`).
+  Publishing a review (\`review.publish\`) moves its options that are still drafts to \`review\`.
 
 ### prototype.json
 

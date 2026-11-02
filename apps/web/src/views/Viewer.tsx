@@ -6,11 +6,15 @@ import { PrototypeFrame } from "../components/PrototypeFrame.tsx";
 import { ThemePicker } from "../components/ThemePicker.tsx";
 import { DeletePrototypeDialog, PrototypeDialog } from "../components/Dialogs.tsx";
 import { Icon } from "../components/Icon.tsx";
+import { MenuButton } from "../components/Menu.tsx";
 import { openNewVariant } from "../components/NewVariant.tsx";
-import { StatusSelect } from "../components/StatusBadge.tsx";
+import { feedbackMenuItems } from "../components/PrototypeCard.tsx";
+import { reviewStatus } from "../components/ReviewRows.tsx";
+import { STATUS_LABELS, setStatus } from "../components/StatusBadge.tsx";
 import { VersionSwitcher } from "../components/VersionSwitcher.tsx";
 import {
   byId,
+  changedSinceLastRound,
   familyOf,
   loaded,
   projectHref,
@@ -18,14 +22,18 @@ import {
   projects,
   prototypes,
   refOf,
+  reviewHref,
+  reviewItemPrototype,
+  reviewsOfFamily,
   revisionOf,
   sandboxUrlFor,
   systemHref,
   systems,
+  versionLabelOf,
   workspace,
 } from "../store.ts";
 import { prototypeHref, themeOptions, withTheme, type ThemeReady } from "../prototype-theme.ts";
-import type { PrototypeDetails, PrototypeWithUrls } from "../types.ts";
+import type { PrototypeDetails, PrototypeStatus, PrototypeWithUrls } from "../types.ts";
 import {
   DEFAULT_DEVICE,
   DEVICES,
@@ -126,6 +134,15 @@ export function Viewer() {
   const availableH = Math.max(stage.height - STAGE_PADDING * 2, 0);
   const scale = Math.min(1, availableW / device.width, availableH / device.height);
   const hasIssues = Boolean(proto.issues?.length);
+  const staleReview = reviewsOfFamily(family).some(
+    ({ review }) => review.rounds.length > 0 && changedSinceLastRound(review).has(proto.localId),
+  );
+  const openPanelAt = (section: string) => {
+    togglePanel(true);
+    requestAnimationFrame(() =>
+      document.getElementById(section)?.scrollIntoView({ block: "nearest" }),
+    );
+  };
 
   return (
     <div class={`viewer ${panelOpen ? "panel-open" : ""}`}>
@@ -243,6 +260,16 @@ export function Viewer() {
         <button
           type="button"
           class="button ghost icon-only has-dot"
+          aria-label={staleReview ? "Feedback (changed since the last round)" : "Feedback"}
+          title="Feedback"
+          onClick={() => openPanelAt("design-feedback")}
+        >
+          <Icon name="message" />
+          {staleReview && <span class="dot" />}
+        </button>
+        <button
+          type="button"
+          class="button ghost icon-only has-dot"
           aria-pressed={panelOpen}
           aria-label={hasIssues ? "Details (has issues)" : "Details"}
           title="Details"
@@ -273,9 +300,9 @@ export function Viewer() {
         {panelOpen && (
           <DetailsPanel
             proto={proto}
+            family={family}
             details={details}
             error={error}
-            versions={family.length}
             onDeleted={() => route(projectHref(projectIdOf(proto)), true)}
           />
         )}
@@ -286,18 +313,19 @@ export function Viewer() {
 
 function DetailsPanel({
   proto,
+  family,
   details,
   error,
-  versions,
   onDeleted,
 }: {
   proto: PrototypeWithUrls;
+  family: PrototypeWithUrls[];
   details: PrototypeDetails | null;
   error: string | null;
-  versions: number;
   onDeleted: () => void;
 }) {
   const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+  const versions = family.length;
   const groups = [
     ...new Set(
       prototypes.value
@@ -328,11 +356,32 @@ function DetailsPanel({
         </div>
       ) : null}
 
+      <section class="panel-section" aria-labelledby="design-status">
+        <h3 id="design-status">Status</h3>
+        <StatusSteps proto={proto} />
+      </section>
+
+      <FeedbackSection proto={proto} family={family} />
+
+      <section class="panel-section" aria-labelledby="design-handoff">
+        <h3 id="design-handoff">Handoff</h3>
+        <p class="panel-note">
+          {proto.status === "approved"
+            ? "Coming soon: hand this design to a coding agent with its specs and design system, or open a GitHub issue."
+            : "Once it's approved, hand this design to a coding agent or open a GitHub issue."}
+        </p>
+        <div class="panel-buttons">
+          <button type="button" class="button small" disabled>
+            <Icon name="send" size={13} /> Hand off to agent
+          </button>
+          <button type="button" class="button small ghost" disabled>
+            Open issue
+          </button>
+        </div>
+      </section>
+
+      <h3>Details</h3>
       <dl class="meta">
-        <dt>Status</dt>
-        <dd>
-          <StatusSelect id={proto.id} status={proto.status} />
-        </dd>
         {proto.framework && (
           <>
             <dt>Built with</dt>
@@ -434,6 +483,163 @@ function DetailsPanel({
         />
       )}
     </aside>
+  );
+}
+
+const STEPS: PrototypeStatus[] = ["draft", "review", "approved"];
+
+/** Where this version is in its life: draft → in review → approved (or archived aside). */
+function StatusSteps({ proto }: { proto: PrototypeWithUrls }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = async (status: PrototypeStatus) => {
+    setSaving(true);
+    setError(await setStatus(proto.id, status));
+    setSaving(false);
+  };
+  const reached = STEPS.indexOf(proto.status);
+  return (
+    <>
+      <div class="status-steps" role="radiogroup" aria-label="Status">
+        {STEPS.map((step, index) => (
+          <button
+            type="button"
+            role="radio"
+            key={step}
+            aria-checked={proto.status === step}
+            class={`status-step status-${step} ${index <= reached ? "reached" : ""}`}
+            disabled={saving}
+            onClick={() => void set(step)}
+          >
+            <span class="status-step-dot" aria-hidden="true" />
+            {STATUS_LABELS[step]}
+          </button>
+        ))}
+      </div>
+      <p class="panel-note">
+        {proto.status === "archived" ? (
+          <>
+            Archived.{" "}
+            <button
+              type="button"
+              class="link-button"
+              disabled={saving}
+              onClick={() => void set("draft")}
+            >
+              Restore as a draft
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            class="link-button quiet"
+            disabled={saving}
+            onClick={() => void set("archived")}
+          >
+            Archive this version
+          </button>
+        )}
+      </p>
+      {error && (
+        <p class="error small" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The reviews that show this design, and ways to ask for (more) feedback on it. */
+function FeedbackSection({
+  proto,
+  family,
+}: {
+  proto: PrototypeWithUrls;
+  family: PrototypeWithUrls[];
+}) {
+  const { route } = useLocation();
+  const [copied, setCopied] = useState<string | null>(null);
+  const from = `${location.pathname}${location.search}`;
+  const entries = reviewsOfFamily(family);
+  const [request, ...adds] = feedbackMenuItems(family, proto, route, from);
+  return (
+    <section id="design-feedback" class="panel-section" aria-labelledby="design-feedback-heading">
+      <h3 id="design-feedback-heading">Feedback</h3>
+      {entries.length ? (
+        <ul class="panel-reviews">
+          {entries.map(({ review, items }) => {
+            const last = review.rounds.at(-1);
+            const changed = changedSinceLastRound(review);
+            const latest = review.urls.latest;
+            return (
+              <li key={review.id} class="panel-review">
+                <a class="panel-review-link" href={reviewHref(review, from)}>
+                  <strong>{review.title}</strong>
+                  <span class="muted">{reviewStatus(review)}</span>
+                </a>
+                <ul class="panel-review-options">
+                  {items.map((item) => {
+                    const version = reviewItemPrototype(review, item);
+                    return (
+                      <li
+                        key={item.prototype}
+                        class={item.prototype === proto.localId ? "current" : ""}
+                      >
+                        <span>
+                          {(version && versionLabelOf(version)) ?? "This design"} as “{item.label}”
+                        </span>
+                        {last && changed.has(item.prototype) && (
+                          <span class="chip review-changed">Changed</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {latest && (
+                  <div class="panel-buttons">
+                    <a
+                      class="button small ghost"
+                      href={latest}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Icon name="external" size={13} /> Open
+                    </a>
+                    <button
+                      type="button"
+                      class="button small ghost"
+                      onClick={async () => {
+                        if (await copyText(latest)) {
+                          setCopied(review.id);
+                          setTimeout(() => setCopied(null), 1200);
+                        }
+                      }}
+                    >
+                      {copied === review.id ? "Copied" : "Copy link"}
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p class="panel-note">
+          Not shared yet. A review packages versions, with your questions, as a link anyone can
+          open.
+        </p>
+      )}
+      <div class="panel-buttons">
+        <button type="button" class="button small" onClick={request!.onSelect}>
+          <Icon name="message" size={13} /> Request feedback
+        </button>
+        {adds.length > 0 && (
+          <MenuButton label="Add to a review" items={adds} class="small">
+            Add to review <Icon name="chevron-down" size={12} />
+          </MenuButton>
+        )}
+      </div>
+    </section>
   );
 }
 

@@ -1,4 +1,4 @@
-import { Fragment } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
@@ -133,15 +133,17 @@ export function MenuPopup({
   );
 }
 
-/** A "⋯" button that opens a menu below it. */
+/** A "⋯" button that opens a menu below it; `children` replaces the "⋯" with a labeled button. */
 export function MenuButton({
   items,
   label,
   class: className,
+  children,
 }: {
   items: MenuItem[];
   label: string;
   class?: string;
+  children?: ComponentChildren;
 }) {
   const [position, setPosition] = useState<MenuPosition | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -150,11 +152,11 @@ export function MenuButton({
       <button
         ref={button}
         type="button"
-        class={`icon-button menu-button ${position ? "open" : ""} ${className ?? ""}`}
-        aria-label={label}
+        class={`${children ? "button" : "icon-button"} menu-button ${position ? "open" : ""} ${className ?? ""}`}
+        aria-label={children ? undefined : label}
         aria-haspopup="menu"
         aria-expanded={Boolean(position)}
-        title={label}
+        title={children ? undefined : label}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -163,7 +165,7 @@ export function MenuButton({
           setPosition({ x: rect.right, y: rect.bottom + 4, alignRight: true });
         }}
       >
-        <Icon name="more" />
+        {children ?? <Icon name="more" />}
       </button>
       {position && (
         <MenuPopup
