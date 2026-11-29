@@ -264,7 +264,7 @@ function LinkRepoDialog({
                 value={owner}
                 onInput={setOwner}
                 placeholder="Your account"
-                hint="A user or organization, e.g. beyland-dev. Leave empty for your account."
+                hint="A user or organization, e.g. beyland-studio. Leave empty for your account."
               />
               <Field label="Repository name" value={name} onInput={setName} required />
               <label class="checkbox-field">

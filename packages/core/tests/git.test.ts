@@ -154,10 +154,10 @@ describe("project git", () => {
     };
     core.gitRunner = fake;
     const status = await core.run<GitStatus>("project.git.link", {
-      github: { owner: "beyland-dev", private: true },
+      github: { owner: "beyland-studio", private: true },
     });
     expect(calls[0]).toEqual(
-      expect.arrayContaining(["repo", "create", "beyland-dev/shop", "--private", "--push"]),
+      expect.arrayContaining(["repo", "create", "beyland-studio/shop", "--private", "--push"]),
     );
     expect(status.remote).toBe(remote);
     await expect(

@@ -3,12 +3,12 @@
   "version": "0.5.0",
   "private": true,
   "description": "Sprue desktop app for macOS, Windows, and Linux.",
-  "homepage": "https://github.com/beyland-dev/sprue",
+  "homepage": "https://github.com/beyland-studio/sprue",
   "license": "MIT",
   "author": "Beyland",
   "repository": {
     "type": "git",
-    "url": "https://github.com/beyland-dev/sprue.git",
+    "url": "https://github.com/beyland-studio/sprue.git",
     "directory": "apps/desktop"
   },
   "type": "module",

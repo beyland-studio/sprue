@@ -294,14 +294,16 @@ describe("reviews", () => {
       if (command === "gh") {
         gh.push(args);
         if (args.includes("POST"))
-          return JSON.stringify({ html_url: "https://beyland-dev.github.io/shop/" });
+          return JSON.stringify({ html_url: "https://beyland-studio.github.io/shop/" });
         throw new Error("404");
       }
-      const swapped = args.map((a) => (a === "git@github.com:beyland-dev/shop.git" ? remote : a));
+      const swapped = args.map((a) =>
+        a === "git@github.com:beyland-studio/shop.git" ? remote : a,
+      );
       return real(command, swapped, options);
     };
     core.gitRunner = fake;
-    execFileSync("git", ["remote", "set-url", "origin", "git@github.com:beyland-dev/shop.git"], {
+    execFileSync("git", ["remote", "set-url", "origin", "git@github.com:beyland-studio/shop.git"], {
       cwd: core.projects.scope("shop").dir,
     });
     const out = await core.run<{ round: { url?: string }; latestUrl?: string; review: Review }>(
@@ -309,13 +311,13 @@ describe("reviews", () => {
       { id: "checkout-options" },
     );
     const slug = out.review.slug!;
-    expect(out.round.url).toBe(`https://beyland-dev.github.io/shop/${slug}/round-1/`);
-    expect(out.latestUrl).toBe(`https://beyland-dev.github.io/shop/${slug}/`);
+    expect(out.round.url).toBe(`https://beyland-studio.github.io/shop/${slug}/round-1/`);
+    expect(out.latestUrl).toBe(`https://beyland-studio.github.io/shop/${slug}/`);
     expect(gh.at(-1)).toEqual(
       expect.arrayContaining([
         "-X",
         "POST",
-        "repos/beyland-dev/shop/pages",
+        "repos/beyland-studio/shop/pages",
         "source[branch]=gh-pages",
       ]),
     );

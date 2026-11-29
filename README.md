@@ -9,7 +9,7 @@ Product design work is currently spread across many tools: Figma, prototyping, d
 ### Desktop
 
 Download the latest installer for macOS, Windows, or Linux from
-[GitHub Releases](https://github.com/beyland-dev/sprue/releases/latest), then
+[GitHub Releases](https://github.com/beyland-studio/sprue/releases/latest), then
 open the downloaded file and follow the installation prompts.
 
 ### CLI (optional)
